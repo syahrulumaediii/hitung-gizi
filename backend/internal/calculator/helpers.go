@@ -46,6 +46,15 @@ func GetOptionalFloat(inputs map[string]any, key string, fallback float64) (floa
 	return parseFloat(raw, key)
 }
 
+// GetOptionalFloatOrZero reads an optional numeric input, returning 0 on missing/error.
+func GetOptionalFloatOrZero(inputs map[string]any, key string) float64 {
+	v, err := GetOptionalFloat(inputs, key, 0)
+	if err != nil {
+		return 0
+	}
+	return v
+}
+
 func parseFloat(raw any, key string) (float64, error) {
 	switch v := raw.(type) {
 	case float64:

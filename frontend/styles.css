@@ -559,6 +559,40 @@ body.dark .icon-purple { background: #33183d; color: #e879f9; }
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
 }
 
+/* Multi-select checkbox cards (for Koreksi Amputasi) */
+.checkbox-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.checkbox-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+  margin-bottom: 0 !important;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.checkbox-card input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  margin: 0;
+  cursor: pointer;
+}
+.checkbox-card.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
 .field-hint {
   margin-top: 5px;
   font-size: 0.78rem;
@@ -783,3 +817,33 @@ body.dark .comp-badge { background: #103324; color: #6ee7b7; }
 }
 .status-pill.on { background: var(--normal-bg); color: var(--normal-text); }
 .status-pill.off { background: var(--danger-bg); color: var(--danger-text); }
+
+/* Multi-column info cards inside field-info (e.g. STAMP diagnosis list) */
+.info-cols-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin: 10px 0 6px;
+}
+.info-col-card {
+  background: var(--track);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.info-col-title {
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 6px;
+  font-size: 0.82rem;
+}
+.info-col-card ul {
+  margin: 0;
+  padding-left: 16px;
+  line-height: 1.5;
+  font-size: 0.8rem;
+}
+.info-footer {
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}

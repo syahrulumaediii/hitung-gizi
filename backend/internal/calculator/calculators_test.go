@@ -65,6 +65,24 @@ func TestKebutuhanGiziDewasa(t *testing.T) {
 	if res.Metrics[1].Value != 1738.0 {
 		t.Fatalf("expected Energy 1738, got %v", res.Metrics[1].Value)
 	}
+
+	// PERKENI DM (male 170cm -> BBI 63kg; basal = 30*63 = 1890; +10% act = 2079)
+	rPerkeni, err := c.Calculate(map[string]any{
+		"gender": "male", "age_yr": 35.0, "weight_kg": 63.0, "height_cm": 170.0,
+		"method": "perkeni_dm", "perkeni_act_pct": 0.10, "perkeni_stress_pct": 0.0,
+	})
+	if err != nil || rPerkeni.Metrics[1].Value != 2079.0 {
+		t.Fatalf("perkeni expected 2079, got %v (%v)", rPerkeni.Metrics[1].Value, err)
+	}
+
+	// Penn State 2003b
+	rPS, err := c.Calculate(map[string]any{
+		"gender": "male", "age_yr": 45.0, "weight_kg": 70.0, "height_cm": 170.0,
+		"method": "penn_state", "ve_l_min": 8.0, "tmax_c": 37.5,
+	})
+	if err != nil || rPS.HeroValue == "" {
+		t.Fatalf("penn_state failed: %v", err)
+	}
 }
 
 func TestSkriningMST(t *testing.T) {

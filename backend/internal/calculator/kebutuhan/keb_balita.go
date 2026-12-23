@@ -169,9 +169,15 @@ func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResul
 	case "rda_ha":
 		akg := lookupAKGBalitaByMonth(usedAgeMo)
 		methodName = "RDA usia tinggi"
-		base := akg.energy * (usedW / akg.refKg)
-		totalEnergy = calculator.Round(base*df, 0)
-		steps = append(steps, fmt.Sprintf("RDA usia tinggi: %.0f kkal × (%.1f / %.0f kg) × DF(%.2f) = %.0f kkal", akg.energy, usedW, akg.refKg, df, totalEnergy))
+		rdaCustom, _ := calculator.GetOptionalFloat(inputs, "rda_kcal_per_kg", 0)
+		if rdaCustom > 0 {
+			totalEnergy = calculator.Round(rdaCustom*usedW, 0)
+			steps = append(steps, fmt.Sprintf("RDA usia tinggi: %.0f kkal/kg × BBI %.1f kg = %.0f kkal", rdaCustom, usedW, totalEnergy))
+		} else {
+			base := akg.energy * (usedW / akg.refKg)
+			totalEnergy = calculator.Round(base*df, 0)
+			steps = append(steps, fmt.Sprintf("RDA usia tinggi: %.0f kkal × (%.1f / %.0f kg) = %.0f kkal", akg.energy, usedW, akg.refKg, totalEnergy))
+		}
 		refText = "AKG 2019 (Permenkes RI No. 28/2019) & WHO 2006 Height-Age"
 
 	case "who_akut":

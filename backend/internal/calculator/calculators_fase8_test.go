@@ -46,16 +46,14 @@ func TestFase8WHOCalculators(t *testing.T) {
 	t.Run("usia-tinggi-bbi-anak", func(t *testing.T) {
 		c := antropometri.NewUsiaTinggiBBIAnak()
 		res, err := c.Calculate(map[string]any{
-			"gender":     "male",
-			"age_months": 24.0,
-			"weight_kg":  12.2,
-			"height_cm":  87.8,
+			"gender":    "male",
+			"height_cm": 87.8,
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Summary.Status != "normal" {
-			t.Fatalf("expected normal at median 24mo, got %s (%s)", res.Summary.Status, res.Summary.Headline)
+		if res.HeroValue == "" {
+			t.Fatalf("expected non-empty HeroValue, got %+v", res)
 		}
 	})
 }

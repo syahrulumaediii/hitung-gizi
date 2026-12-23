@@ -20,20 +20,6 @@ func (c *UsiaTinggiBBIAnak) Validate(inputs map[string]any) error {
 	if gender != "male" && gender != "female" {
 		return fmt.Errorf("gender must be 'male' or 'female'")
 	}
-	ageMo, err := calculator.GetFloat(inputs, "age_months")
-	if err != nil {
-		return err
-	}
-	if err := calculator.ValidateRange("age_months", ageMo, 0, 228); err != nil {
-		return err
-	}
-	w, err := calculator.GetFloat(inputs, "weight_kg")
-	if err != nil {
-		return err
-	}
-	if err := calculator.ValidateRange("weight_kg", w, 1, 150); err != nil {
-		return err
-	}
 	h, err := calculator.GetFloat(inputs, "height_cm")
 	if err != nil {
 		return err
@@ -43,100 +29,100 @@ func (c *UsiaTinggiBBIAnak) Validate(inputs map[string]any) error {
 
 func (c *UsiaTinggiBBIAnak) Calculate(inputs map[string]any) (calculator.CalcResult, error) {
 	gender, _ := calculator.GetString(inputs, "gender")
-	ageMo, _ := calculator.GetFloat(inputs, "age_months")
-	weight, _ := calculator.GetFloat(inputs, "weight_kg")
 	height, _ := calculator.GetFloat(inputs, "height_cm")
+
+	// Determine Height-Age: check 60-month (1826 day) median height in WHO 2006 first
+	max2006LMS, err := data.LookupLMS("lhfa_0_5", gender, 1826)
+	if err != nil {
+		return calculator.CalcResult{}, err
+	}
 
 	var (
 		haMonths float64
-		bbi      float64
-		note     string
+		haSource string
 	)
-
-	if ageMo <= 60 {
-		haDays, exact, err := data.FindXForMedian("lhfa_0_5", gender, height)
+	if height <= max2006LMS.M {
+		haDays, _, err := data.FindXForMedian("lhfa_0_5", gender, height)
 		if err != nil {
 			return calculator.CalcResult{}, err
 		}
-		haMonths = calculator.Round(haDays/30.4375, 1)
-		wLMS, err := data.LookupLMS("wfa_0_5", gender, haDays)
-		if err != nil {
-			return calculator.CalcResult{}, err
-		}
-		bbi = calculator.Round(wLMS.M, 1)
-		if !exact {
-			note = "Tinggi berada di tepi rentang kurva WHO 2006 (di-clamp ke batas)."
-		}
+		haMonths = haDays / 30.4375
+		haSource = "WHO 2006 (per hari)"
 	} else {
-		haMo, exact, err := data.FindXForMedian("hfa_5_19", gender, height)
+		haMo, _, err := data.FindXForMedian("hfa_5_19", gender, height)
 		if err != nil {
 			return calculator.CalcResult{}, err
 		}
-		haMonths = calculator.Round(haMo, 1)
-		// Weight-for-age WHO 2007 stops at 120 months; use BMI median × height² beyond 10 yr
-		if haMo <= 120 {
-			wLMS, err := data.LookupLMS("wfa_5_10", gender, haMo)
-			if err != nil {
-				return calculator.CalcResult{}, err
-			}
-			bbi = calculator.Round(wLMS.M, 1)
-		} else {
-			bLMS, err := data.LookupLMS("bfa_5_19", gender, haMo)
-			if err != nil {
-				return calculator.CalcResult{}, err
-			}
-			hM := height / 100.0
-			bbi = calculator.Round(bLMS.M*hM*hM, 1)
+		haMonths = haMo
+		haSource = "WHO 2007 (per bulan)"
+	}
+
+	// BBI (first matching rule per screenshot):
+	// 1. usia tinggi < 24 bln & PB 45-110 cm -> median BB/PB
+	// 2. TB 65-120 cm -> median BB/TB
+	// 3. selain itu -> median IMT pada usia tinggi × (TB/100)²
+	var (
+		bbi     float64
+		bbiRule string
+	)
+	if haMonths < 24 && height >= 45 && height <= 110 {
+		wflLMS, err := data.LookupLMS("wfl_0_2", gender, height)
+		if err != nil {
+			return calculator.CalcResult{}, err
 		}
-		if !exact {
-			note = "Tinggi berada di tepi rentang kurva WHO 2007 (di-clamp ke batas)."
+		bbi = wflLMS.M
+		bbiRule = "Median BB/PB (WHO 2006)"
+	} else if height >= 65 && height <= 120 {
+		wfhLMS, err := data.LookupLMS("wfh_2_5", gender, height)
+		if err != nil {
+			return calculator.CalcResult{}, err
+		}
+		bbi = wfhLMS.M
+		bbiRule = "Median BB/TB (WHO 2006)"
+	} else {
+		hM := height / 100.0
+		if haMonths <= 60 {
+			bLMS, err := data.LookupLMS("bfa_0_5", gender, haMonths*30.4375)
+			if err != nil {
+				return calculator.CalcResult{}, err
+			}
+			bbi = bLMS.M * hM * hM
+			bbiRule = "Median IMT/U (WHO 2006) × TB(m)²"
+		} else {
+			bLMS, err := data.LookupLMS("bfa_5_19", gender, haMonths)
+			if err != nil {
+				return calculator.CalcResult{}, err
+			}
+			bbi = bLMS.M * hM * hM
+			bbiRule = "Median IMT/U (WHO 2007) × TB(m)²"
 		}
 	}
 
-	bbiPct := calculator.Round((weight/bbi)*100.0, 1)
-	cat, status := classifyWaterlow(bbiPct)
-	steps := []string{
-		fmt.Sprintf("Usia tinggi (Height-Age) untuk TB %.1f cm ≈ %.1f bulan (%.1f tahun)", height, haMonths, haMonths/12.0),
-		fmt.Sprintf("BB Ideal (median WHO pada usia tinggi %.1f bln) = %.1f kg", haMonths, bbi),
-		fmt.Sprintf("%% BBI (Waterlow) = (%.1f / %.1f) × 100 = %.1f%% (%s)", weight, bbi, bbiPct, cat),
-	}
-	if note != "" {
-		steps = append(steps, note)
-	}
+	haMonthsR := calculator.Round(haMonths, 1)
+	bbiR := calculator.Round(bbi, 1)
 
 	return calculator.CalcResult{
 		Slug: c.Slug(),
 		Summary: calculator.Summary{
-			Headline: fmt.Sprintf("Usia Tinggi %.1f bln | BBI %.1f kg (%.1f%%)", haMonths, bbi, bbiPct),
-			Status:   status,
+			Headline: fmt.Sprintf("Usia Tinggi %.1f bln | BBI %.1f kg", haMonthsR, bbiR),
+			Status:   "info",
 		},
-		HeroLabel: "Berat Badan Ideal Anak (BBI)",
-		HeroSub:   fmt.Sprintf("Usia tinggi: %.1f bln (%.1f thn) — %s", haMonths, haMonths/12.0, cat),
-		HeroValue: fmt.Sprintf("%.1f kg", bbi),
+		HeroLabel: "Berat badan ideal anak (BBI)",
+		HeroSub:   fmt.Sprintf("Usia tinggi: %.1f bulan (%.1f tahun) · %s", haMonthsR, haMonthsR/12.0, bbiRule),
+		HeroValue: fmt.Sprintf("%.1f kg", bbiR),
 		Metrics: []calculator.Metric{
-			{Key: "height_age_mo", Label: "Usia Tinggi", Value: haMonths, Unit: "bulan", Interpretation: fmt.Sprintf("%.1f tahun", haMonths/12.0)},
-			{Key: "bbi_kg", Label: "BBI Anak", Value: bbi, Unit: "kg"},
-			{Key: "bbi_pct", Label: "% BBI (Waterlow)", Value: bbiPct, Unit: "%", Interpretation: cat},
+			{Key: "height_age_mo", Label: "Usia tinggi (Height-Age)", Value: haMonthsR, Unit: "bulan", Interpretation: fmt.Sprintf("%.1f tahun (%s)", haMonthsR/12.0, haSource)},
+			{Key: "bbi_kg", Label: "BB ideal (BBI)", Value: bbiR, Unit: "kg", Interpretation: bbiRule},
 		},
-		Steps:      steps,
-		References: []string{"WHO Child Growth Standards 2006 & Reference 2007", "Kriteria Waterlow (% BBI)"},
-		CopyText:   fmt.Sprintf("Usia Tinggi: %.1f bln | BBI: %.1f kg | %%BBI: %.1f%% (%s)", haMonths, bbi, bbiPct, cat),
+		Steps: []string{
+			fmt.Sprintf("Panjang/tinggi badan = %.1f cm → Usia tinggi = %.1f bulan (%.1f tahun) via %s", height, haMonthsR, haMonthsR/12.0, haSource),
+			fmt.Sprintf("Aturan BBI: %s = %.1f kg", bbiRule, bbiR),
+		},
+		References: []string{
+			"WHO Child Growth Standards 2006",
+			"WHO Growth Reference 2007 (5–19 tahun)",
+			"PERSAGI & ASDI. Penuntun Diet dan Terapi Gizi (2025)",
+		},
+		CopyText: fmt.Sprintf("PB/TB %.1f cm → Usia tinggi: %.1f bln (%.1f thn) | BBI: %.1f kg (%s)", height, haMonthsR, haMonthsR/12.0, bbiR, bbiRule),
 	}, nil
-}
-
-func classifyWaterlow(pct float64) (string, string) {
-	switch {
-	case pct < 70:
-		return "Gizi buruk", "danger"
-	case pct < 80:
-		return "Gizi kurang", "warning"
-	case pct < 90:
-		return "Gizi kurang ringan", "warning"
-	case pct <= 110:
-		return "Gizi baik (normal)", "normal"
-	case pct <= 120:
-		return "Gizi lebih (overweight)", "warning"
-	default:
-		return "Obesitas", "danger"
-	}
 }

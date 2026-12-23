@@ -381,7 +381,36 @@ function renderDynamicForm(fields) {
       (f.unit ? `<span class="label-unit">${escapeHtml(f.unit)}</span>` : "");
     wrap.appendChild(label);
 
-    if (f.type === "segmented" || f.type === "radio_cards") {
+    if (f.type === "checkbox_group") {
+      state.formValues[f.name] = Array.isArray(defaultVal) ? [...defaultVal] : [];
+      const cg = document.createElement("div");
+      cg.className = "checkbox-grid";
+      (f.options || []).forEach((opt) => {
+        const item = document.createElement("label");
+        item.className = "checkbox-card";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.value = opt.value;
+        cb.checked = state.formValues[f.name].includes(opt.value);
+        if (cb.checked) item.classList.add("active");
+        cb.addEventListener("change", () => {
+          const arr = state.formValues[f.name];
+          if (cb.checked) {
+            if (!arr.includes(opt.value)) arr.push(opt.value);
+          } else {
+            const pos = arr.indexOf(opt.value);
+            if (pos >= 0) arr.splice(pos, 1);
+          }
+          item.classList.toggle("active", cb.checked);
+        });
+        const span = document.createElement("span");
+        span.textContent = opt.label;
+        item.appendChild(cb);
+        item.appendChild(span);
+        cg.appendChild(item);
+      });
+      wrap.appendChild(cg);
+    } else if (f.type === "segmented" || f.type === "radio_cards") {
       const seg = document.createElement("div");
       seg.className = f.type === "radio_cards" ? "radio-cards" : "segmented";
       (f.options || []).forEach((opt) => {
@@ -401,12 +430,23 @@ function renderDynamicForm(fields) {
       wrap.appendChild(seg);
     } else if (f.type === "select") {
       const sel = document.createElement("select");
+      const groups = new Map();
       (f.options || []).forEach((opt) => {
         const o = document.createElement("option");
         o.value = opt.value;
         o.textContent = opt.label;
         if (String(opt.value) === String(defaultVal)) o.selected = true;
-        sel.appendChild(o);
+        if (opt.group) {
+          if (!groups.has(opt.group)) {
+            const og = document.createElement("optgroup");
+            og.label = opt.group;
+            groups.set(opt.group, og);
+            sel.appendChild(og);
+          }
+          groups.get(opt.group).appendChild(o);
+        } else {
+          sel.appendChild(o);
+        }
       });
       sel.addEventListener("change", () => {
         const raw = sel.value;
@@ -480,10 +520,25 @@ function renderDynamicForm(fields) {
       wrap.appendChild(hintEl);
     }
 
-    if (f.info) {
+    if (f.info || f.info_columns) {
       const infoDet = document.createElement("details");
       infoDet.className = "field-info";
-      infoDet.innerHTML = `<summary>ⓘ Keterangan</summary><p>${escapeHtml(f.info)}</p>`;
+      const infoTitle = f.info_label || "Keterangan";
+      let bodyHtml = "";
+      if (Array.isArray(f.info_columns) && f.info_columns.length) {
+        const cols = f.info_columns.map((col) => {
+          const lis = (col.items || []).map((it) => `<li>${escapeHtml(it)}</li>`).join("");
+          return `<div class="info-col-card"><div class="info-col-title">${escapeHtml(col.title || "")}</div><ul>${lis}</ul></div>`;
+        }).join("");
+        bodyHtml += `<div class="info-cols-grid">${cols}</div>`;
+      }
+      if (f.info) {
+        bodyHtml += `<p>${escapeHtml(f.info)}</p>`;
+      }
+      if (f.info_footer) {
+        bodyHtml += `<div class="info-footer">${escapeHtml(f.info_footer)}</div>`;
+      }
+      infoDet.innerHTML = `<summary>ⓘ ${escapeHtml(infoTitle)}</summary>${bodyHtml}`;
       wrap.appendChild(infoDet);
     }
 

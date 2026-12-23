@@ -2,12 +2,11 @@ package antropometri
 
 import (
 	"fmt"
-	"math"
 
 	"hitung-gizi-api/internal/calculator"
 )
 
-// LilaPersenLemak calculates % LILA and body fat % (Durnin-Womersley + Siri).
+// LilaPersenLemak evaluates KEK risk, BMI estimate from MUAC, and body fat % category.
 type LilaPersenLemak struct{}
 
 func NewLilaPersenLemak() *LilaPersenLemak { return &LilaPersenLemak{} }
@@ -25,118 +24,145 @@ func (c *LilaPersenLemak) Validate(inputs map[string]any) error {
 	if err != nil {
 		return err
 	}
-	if err := calculator.ValidateRange("age_yr", age, 17, 100); err != nil {
+	if err := calculator.ValidateRange("age_yr", age, 1, 120); err != nil {
 		return err
 	}
-	lila, err := calculator.GetFloat(inputs, "lila_cm")
-	if err != nil {
-		return err
+	lila, _ := calculator.GetOptionalFloat(inputs, "lila_cm", 0)
+	bf, _ := calculator.GetOptionalFloat(inputs, "body_fat_pct", 0)
+	if lila <= 0 && bf <= 0 {
+		return fmt.Errorf("isi minimal Lingkar lengan atas (cm) atau Persen lemak tubuh (%%)")
 	}
-	return calculator.ValidateRange("lila_cm", lila, 10, 70)
+	if lila > 0 {
+		if err := calculator.ValidateRange("lila_cm", lila, 10, 70); err != nil {
+			return err
+		}
+	}
+	if bf > 0 {
+		if err := calculator.ValidateRange("body_fat_pct", bf, 2, 70); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *LilaPersenLemak) Calculate(inputs map[string]any) (calculator.CalcResult, error) {
 	gender, _ := calculator.GetString(inputs, "gender")
 	age, _ := calculator.GetFloat(inputs, "age_yr")
-	lila, _ := calculator.GetFloat(inputs, "lila_cm")
+	lila, _ := calculator.GetOptionalFloat(inputs, "lila_cm", 0)
+	bf, _ := calculator.GetOptionalFloat(inputs, "body_fat_pct", 0)
 
-	// Standar rata-rata LILA dewasa (WHO/Frisancho referensi klinis umum Indonesia)
-	stdLila := 29.3
-	if gender == "female" {
-		stdLila = 28.5
-	}
-	pctLila := calculator.Round((lila/stdLila)*100.0, 1)
+	var (
+		metrics  []calculator.Metric
+		steps    []string
+		warnings []string
+		copyList []string
+		status   = "normal"
+		headline = "Hasil LILA & Persen Lemak Tubuh"
+	)
 
-	lilaLabel, status := classifyPercentLila(pctLila)
-	metrics := []calculator.Metric{
-		{Key: "lila_pct", Label: "% LILA", Value: pctLila, Unit: "%", Interpretation: lilaLabel},
-		{Key: "lila_cm", Label: "LILA Aktual", Value: lila, Unit: "cm", Interpretation: fmt.Sprintf("Standar %.1f cm", stdLila)},
-	}
-	steps := []string{
-		fmt.Sprintf("%% LILA = (%.1f / %.1f) × 100 = %.1f%% (%s)", lila, stdLila, pctLila, lilaLabel),
-	}
-
-	biceps, _ := calculator.GetOptionalFloat(inputs, "biceps_mm", 0)
-	triceps, _ := calculator.GetOptionalFloat(inputs, "triceps_mm", 0)
-	subscap, _ := calculator.GetOptionalFloat(inputs, "subscap_mm", 0)
-	supra, _ := calculator.GetOptionalFloat(inputs, "suprailiac_mm", 0)
-	sum4 := biceps + triceps + subscap + supra
-
-	copyText := fmt.Sprintf("%%LILA: %.1f%% (%s)", pctLila, lilaLabel)
-	if sum4 > 0 {
-		cConst, mConst := durninWomersleyCoeff(gender, age)
-		density := cConst - (mConst * math.Log10(sum4))
-		bodyFat := calculator.Round(((4.95/density)-4.50)*100.0, 1)
-		if bodyFat < 0 {
-			bodyFat = 0
+	if lila > 0 {
+		var bmiEst string
+		switch {
+		case lila < 23.5:
+			bmiEst = "Perkiraan IMT < 20"
+			status = "warning"
+		case lila > 32.0:
+			bmiEst = "Perkiraan IMT > 30"
+			status = "warning"
+		default:
+			bmiEst = "Perkiraan IMT 20–30 (normal–berlebih)"
 		}
 		metrics = append(metrics, calculator.Metric{
-			Key:   "body_fat_pct",
-			Label: "% Lemak Tubuh",
-			Value: bodyFat,
-			Unit:  "%",
-			Interpretation: "Durnin-Womersley + Siri",
+			Key: "lila_cm", Label: "Lingkar lengan atas", Value: lila, Unit: "cm", Interpretation: bmiEst,
 		})
-		steps = append(steps,
-			fmt.Sprintf("Jumlah 4 lipatan = %.1f mm → Densitas tubuh = %.4f", sum4, density),
-			fmt.Sprintf("%% Lemak (Siri) = (4.95 / %.4f − 4.50) × 100 = %.1f%%", density, bodyFat),
-		)
-		copyText += fmt.Sprintf(" | Lemak Tubuh: %.1f%%", bodyFat)
+		steps = append(steps, fmt.Sprintf("LiLA %.1f cm → %s", lila, bmiEst))
+		copyList = append(copyList, fmt.Sprintf("LiLA: %.1f cm (%s)", lila, bmiEst))
+		headline = fmt.Sprintf("LiLA %.1f cm — %s", lila, bmiEst)
+
+		if gender == "female" && age >= 15 && age <= 49 {
+			if lila < 23.5 {
+				status = "danger"
+				msg := "Berisiko KEK (perempuan usia subur 15–49 tahun dengan LiLA < 23,5 cm)"
+				warnings = append(warnings, msg)
+				metrics = append(metrics, calculator.Metric{
+					Key: "kek_risk", Label: "Risiko KEK", Value: "Berisiko KEK", Interpretation: "LiLA < 23,5 cm",
+				})
+				steps = append(steps, msg)
+				copyList = append(copyList, "Risiko KEK")
+			} else {
+				metrics = append(metrics, calculator.Metric{
+					Key: "kek_risk", Label: "Risiko KEK", Value: "Tidak berisiko", Interpretation: "LiLA ≥ 23,5 cm",
+				})
+				steps = append(steps, "Perempuan usia subur dengan LiLA ≥ 23,5 cm → tidak berisiko KEK")
+			}
+		}
+	}
+
+	if bf > 0 {
+		bfCat, bfSt := classifyBodyFatPct(gender, bf)
+		metrics = append(metrics, calculator.Metric{
+			Key: "body_fat_pct", Label: "Persen lemak tubuh", Value: bf, Unit: "%", Interpretation: bfCat,
+		})
+		steps = append(steps, fmt.Sprintf("Persen lemak %.1f%% (%s) → %s", bf, gender, bfCat))
+		copyList = append(copyList, fmt.Sprintf("Lemak: %.1f%% (%s)", bf, bfCat))
+		if lila <= 0 {
+			headline = fmt.Sprintf("Lemak Tubuh %.1f%% — %s", bf, bfCat)
+			status = bfSt
+		} else if bfSt == "danger" {
+			status = "danger"
+		} else if bfSt == "warning" && status == "normal" {
+			status = "warning"
+		}
 	}
 
 	return calculator.CalcResult{
-		Slug: c.Slug(),
-		Summary: calculator.Summary{
-			Headline: fmt.Sprintf("%%LILA %.1f%% — %s", pctLila, lilaLabel),
-			Status:   status,
+		Slug:     c.Slug(),
+		Summary:  calculator.Summary{Headline: headline, Status: status},
+		Warnings: warnings,
+		Metrics:  metrics,
+		Steps:    steps,
+		References: []string{
+			"Kementerian Kesehatan RI (batas LiLA KEK < 23,5 cm)",
+			"Gallagher D, dkk. Am J Clin Nutr 2000;72(3):694–701",
 		},
-		Metrics:    metrics,
-		Steps:      steps,
-		References: []string{"Durnin JV & Womersley J (1974)", "Siri WE (1956)", "Standar %LILA Klinis"},
-		CopyText:   copyText,
+		CopyText: fmt.Sprintf("LILA & %s", joinCalcParts(copyList)),
 	}, nil
 }
 
-func classifyPercentLila(pct float64) (string, string) {
-	switch {
-	case pct < 70:
-		return "Gizi buruk", "danger"
-	case pct < 85:
-		return "Gizi kurang", "warning"
-	case pct <= 110:
-		return "Gizi baik / normal", "normal"
-	default:
-		return "Gizi lebih / obesitas", "warning"
-	}
-}
-
-func durninWomersleyCoeff(gender string, age float64) (float64, float64) {
-	if gender == "male" {
+func classifyBodyFatPct(gender string, bf float64) (string, string) {
+	if gender == "female" {
 		switch {
-		case age < 20:
-			return 1.1620, 0.0630
-		case age < 30:
-			return 1.1631, 0.0632
-		case age < 40:
-			return 1.1422, 0.0544
-		case age < 50:
-			return 1.1620, 0.0700
+		case bf < 18:
+			return "Di bawah normal", "warning"
+		case bf < 28:
+			return "Normal", "normal"
+		case bf < 33:
+			return "Berlebih", "warning"
 		default:
-			return 1.1715, 0.0779
+			return "Obesitas", "danger"
 		}
 	}
 	switch {
-	case age < 20:
-		return 1.1549, 0.0678
-	case age < 30:
-		return 1.1599, 0.0717
-	case age < 40:
-		return 1.1423, 0.0632
-	case age < 50:
-		return 1.1333, 0.0612
+	case bf < 10:
+		return "Di bawah normal", "warning"
+	case bf < 20:
+		return "Normal", "normal"
+	case bf < 25:
+		return "Berlebih", "warning"
 	default:
-		return 1.1339, 0.0645
+		return "Obesitas", "danger"
 	}
+}
+
+func joinCalcParts(parts []string) string {
+	out := ""
+	for i, p := range parts {
+		if i > 0 {
+			out += " | "
+		}
+		out += p
+	}
+	return out
 }
 
 // EstimasiBB estimates adult body weight using selectable published formulas.
@@ -430,100 +456,184 @@ func checkEstimasiBBAgePop(method string, ageYr float64) (string, bool) {
 	}
 }
 
-// StatusGiziIbuHamil evaluates pre-pregnancy BMI, LiLA KEK, and IOM (2009) weight gain target.
+// StatusGiziIbuHamil evaluates pre-pregnancy BMI, LiLA KEK, and IOM (2009) weight gain target (tunggal/ganda).
 type StatusGiziIbuHamil struct{}
 
 func NewStatusGiziIbuHamil() *StatusGiziIbuHamil { return &StatusGiziIbuHamil{} }
 func (c *StatusGiziIbuHamil) Slug() string       { return "sg-ibu-hamil" }
 
 func (c *StatusGiziIbuHamil) Validate(inputs map[string]any) error {
-	for _, f := range []struct {
+	hCm, err := calculator.GetFloat(inputs, "height_cm")
+	if err != nil {
+		return err
+	}
+	if err := calculator.ValidateRange("height_cm", hCm, 120, 220); err != nil {
+		return err
+	}
+	preW, err := calculator.GetFloat(inputs, "pre_weight_kg")
+	if err != nil {
+		return err
+	}
+	if err := calculator.ValidateRange("pre_weight_kg", preW, 25, 250); err != nil {
+		return err
+	}
+	for _, opt := range []struct {
 		key      string
 		min, max float64
 	}{
-		{"pre_weight_kg", 25, 250},
 		{"current_weight_kg", 25, 280},
-		{"height_cm", 120, 220},
 		{"gest_age_wk", 1, 44},
 		{"lila_cm", 12, 60},
 	} {
-		v, err := calculator.GetFloat(inputs, f.key)
+		v, err := calculator.GetOptionalFloat(inputs, opt.key, 0)
 		if err != nil {
 			return err
 		}
-		if err := calculator.ValidateRange(f.key, v, f.min, f.max); err != nil {
-			return err
+		if v > 0 {
+			if err := calculator.ValidateRange(opt.key, v, opt.min, opt.max); err != nil {
+				return err
+			}
 		}
+	}
+	fetus := calculator.GetOptionalString(inputs, "fetus_count", "tunggal")
+	if fetus != "tunggal" && fetus != "ganda" {
+		return fmt.Errorf("fetus_count must be 'tunggal' or 'ganda'")
 	}
 	return nil
 }
 
 func (c *StatusGiziIbuHamil) Calculate(inputs map[string]any) (calculator.CalcResult, error) {
 	preW, _ := calculator.GetFloat(inputs, "pre_weight_kg")
-	currW, _ := calculator.GetFloat(inputs, "current_weight_kg")
 	hCm, _ := calculator.GetFloat(inputs, "height_cm")
-	gaWk, _ := calculator.GetFloat(inputs, "gest_age_wk")
-	lila, _ := calculator.GetFloat(inputs, "lila_cm")
+	currW, _ := calculator.GetOptionalFloat(inputs, "current_weight_kg", 0)
+	gaWk, _ := calculator.GetOptionalFloat(inputs, "gest_age_wk", 0)
+	lila, _ := calculator.GetOptionalFloat(inputs, "lila_cm", 0)
+	fetus := calculator.GetOptionalString(inputs, "fetus_count", "tunggal")
 
 	hM := hCm / 100.0
 	preBMI := calculator.Round(preW/(hM*hM), 1)
-	gainActual := calculator.Round(currW-preW, 1)
+	bmiCat, minTot, maxTot, minWk, maxWk := iomPregnancyTarget(preBMI, fetus)
 
-	bmiCat, minTot, maxTot, minWk, maxWk := iomPregnancyTarget(preBMI)
-	kekLabel := "Normal (tidak KEK)"
 	status := "normal"
-	if lila < 23.5 {
-		kekLabel = "Risiko KEK (LiLA <23.5 cm)"
-		status = "danger"
+	var warnings []string
+	metrics := []calculator.Metric{
+		{Key: "pre_bmi", Label: "IMT sebelum hamil", Value: preBMI, Unit: "kg/m²", Interpretation: bmiCat},
 	}
+	steps := []string{
+		fmt.Sprintf("IMT sebelum hamil = %.1f / (%.2f²) = %.1f kg/m² (%s)", preW, hM, preBMI, bmiCat),
+	}
+	copyParts := []string{fmt.Sprintf("IMT pra-hamil: %.1f kg/m² (%s)", preBMI, bmiCat)}
 
-	var recMin, recMax float64
-	if gaWk <= 13 {
-		recMin = calculator.Round(0.5*(gaWk/13.0), 1)
-		recMax = calculator.Round(2.0*(gaWk/13.0), 1)
+	if minTot > 0 && maxTot > 0 {
+		totStr := fmt.Sprintf("%.1f–%.1f", minTot, maxTot)
+		metrics = append(metrics, calculator.Metric{
+			Key: "gain_rec_total", Label: fmt.Sprintf("Rekomendasi total (%s)", fetus), Value: totStr, Unit: "kg",
+		})
+		steps = append(steps, fmt.Sprintf("Rekomendasi kenaikan BB total (%s): %s kg", fetus, totStr))
 	} else {
-		wksAfter := gaWk - 13
-		recMin = calculator.Round(0.5+(wksAfter*minWk), 1)
-		recMax = calculator.Round(2.0+(wksAfter*maxWk), 1)
+		metrics = append(metrics, calculator.Metric{
+			Key: "gain_rec_total", Label: fmt.Sprintf("Rekomendasi total (%s)", fetus), Value: "Tidak tersedia (IOM)", Interpretation: "Konsultasi dokter/dietisien",
+		})
 	}
 
-	gainStatus := "Sesuai target IOM"
-	if gainActual < recMin {
-		gainStatus = "Kurang dari target IOM"
-		if status == "normal" {
-			status = "warning"
+	if gaWk > 0 {
+		trimester := "T1 (≤13 minggu)"
+		if gaWk >= 28 {
+			trimester = "T3 (≥28 minggu)"
+		} else if gaWk >= 14 {
+			trimester = "T2 (14–27 minggu)"
 		}
-	} else if gainActual > recMax {
-		gainStatus = "Melebihi target IOM"
-		if status == "normal" {
-			status = "warning"
+		steps = append(steps, fmt.Sprintf("Usia kehamilan %.0f minggu → %s", gaWk, trimester))
+
+		if minTot > 0 && fetus == "tunggal" {
+			var recMin, recMax float64
+			if gaWk <= 13 {
+				recMin = calculator.Round(0.5*(gaWk/13.0), 1)
+				recMax = calculator.Round(2.0*(gaWk/13.0), 1)
+			} else {
+				wksAfter := gaWk - 13
+				recMin = calculator.Round(0.5+(wksAfter*minWk), 1)
+				recMax = calculator.Round(2.0+(wksAfter*maxWk), 1)
+			}
+			metrics = append(metrics, calculator.Metric{
+				Key: "gain_rec_now", Label: fmt.Sprintf("Target s/d minggu %.0f", gaWk), Value: fmt.Sprintf("%.1f–%.1f", recMin, recMax), Unit: "kg", Interpretation: trimester,
+			})
+			if currW > 0 {
+				gainActual := calculator.Round(currW-preW, 1)
+				gainStatus := "Sesuai target IOM"
+				if gainActual < recMin {
+					gainStatus = "Kurang dari target IOM"
+					status = "warning"
+				} else if gainActual > recMax {
+					gainStatus = "Melebihi target IOM"
+					status = "warning"
+				}
+				metrics = append(metrics, calculator.Metric{
+					Key: "gain_actual", Label: "Kenaikan BB aktual", Value: gainActual, Unit: "kg", Interpretation: gainStatus,
+				})
+				steps = append(steps, fmt.Sprintf("Kenaikan BB = %.1f − %.1f = %.1f kg (%s)", currW, preW, gainActual, gainStatus))
+				copyParts = append(copyParts, fmt.Sprintf("Naik BB: %.1f kg (%s)", gainActual, gainStatus))
+			}
+		} else if currW > 0 {
+			gainActual := calculator.Round(currW-preW, 1)
+			metrics = append(metrics, calculator.Metric{
+				Key: "gain_actual", Label: "Kenaikan BB aktual", Value: gainActual, Unit: "kg", Interpretation: trimester,
+			})
+			copyParts = append(copyParts, fmt.Sprintf("Naik BB: %.1f kg", gainActual))
 		}
+	} else if currW > 0 {
+		gainActual := calculator.Round(currW-preW, 1)
+		metrics = append(metrics, calculator.Metric{
+			Key: "gain_actual", Label: "Kenaikan BB aktual", Value: gainActual, Unit: "kg",
+		})
+		steps = append(steps, fmt.Sprintf("Kenaikan BB = %.1f − %.1f = %.1f kg", currW, preW, gainActual))
+		copyParts = append(copyParts, fmt.Sprintf("Naik BB: %.1f kg", gainActual))
+	}
+
+	if lila > 0 {
+		kekLabel := "Normal (tidak KEK)"
+		if lila < 23.5 {
+			kekLabel = "Risiko KEK (LiLA < 23,5 cm)"
+			status = "danger"
+			warnings = append(warnings, "Risiko KEK terdeteksi (LiLA < 23,5 cm).")
+		}
+		metrics = append(metrics, calculator.Metric{
+			Key: "lila_status", Label: "LiLA", Value: lila, Unit: "cm", Interpretation: kekLabel,
+		})
+		steps = append(steps, fmt.Sprintf("LiLA %.1f cm → %s", lila, kekLabel))
+		copyParts = append(copyParts, fmt.Sprintf("LiLA: %.1f cm (%s)", lila, kekLabel))
 	}
 
 	return calculator.CalcResult{
 		Slug: c.Slug(),
 		Summary: calculator.Summary{
-			Headline: fmt.Sprintf("IMT Pra-hamil %.1f (%s) — %s", preBMI, bmiCat, kekLabel),
+			Headline: fmt.Sprintf("IMT Pra-hamil %.1f kg/m² — %s", preBMI, bmiCat),
 			Status:   status,
 		},
-		Metrics: []calculator.Metric{
-			{Key: "pre_bmi", Label: "IMT Pra-hamil", Value: preBMI, Unit: "kg/m²", Interpretation: bmiCat},
-			{Key: "lila_status", Label: "Status LiLA", Value: lila, Unit: "cm", Interpretation: kekLabel},
-			{Key: "gain_actual", Label: "Kenaikan BB Aktual", Value: gainActual, Unit: "kg", Interpretation: gainStatus},
-			{Key: "gain_rec_now", Label: "Target s/d Minggu Ini", Value: fmt.Sprintf("%.1f–%.1f", recMin, recMax), Unit: "kg"},
-			{Key: "gain_rec_total", Label: "Target Total Kehamilan", Value: fmt.Sprintf("%.1f–%.1f", minTot, maxTot), Unit: "kg"},
-		},
-		Steps: []string{
-			fmt.Sprintf("IMT pra-hamil = %.1f / (%.2f²) = %.1f kg/m² (%s)", preW, hM, preBMI, bmiCat),
-			fmt.Sprintf("Kenaikan BB aktual = %.1f − %.1f = %.1f kg (minggu ke-%.0f)", currW, preW, gainActual, gaWk),
-			fmt.Sprintf("Target IOM pada minggu ke-%.0f: %.1f–%.1f kg (Total: %.1f–%.1f kg)", gaWk, recMin, recMax, minTot, maxTot),
-		},
-		References: []string{"IOM (2009) — Weight Gain During Pregnancy", "Kemenkes RI — Batas LiLA KEK <23.5 cm"},
-		CopyText:   fmt.Sprintf("Bumil UK %.0f mgg | IMT pra-hamil: %.1f (%s) | LiLA: %.1f cm (%s) | Naik BB: %.1f kg (target %.1f–%.1f kg)", gaWk, preBMI, bmiCat, lila, kekLabel, gainActual, recMin, recMax),
+		HeroLabel:  "IMT sebelum hamil",
+		HeroSub:    fmt.Sprintf("Kategori %s · Janin %s", bmiCat, fetus),
+		HeroValue:  fmt.Sprintf("%.1f kg/m²", preBMI),
+		Warnings:   warnings,
+		Metrics:    metrics,
+		Steps:      steps,
+		References: []string{"Institute of Medicine (IOM). Weight Gain During Pregnancy: Reexamining the Guidelines. 2009", "Kementerian Kesehatan RI (batas LiLA KEK < 23,5 cm)"},
+		CopyText:   joinCalcParts(copyParts),
 	}, nil
 }
 
-func iomPregnancyTarget(bmi float64) (cat string, minTot, maxTot, minWk, maxWk float64) {
+func iomPregnancyTarget(bmi float64, fetus string) (cat string, minTot, maxTot, minWk, maxWk float64) {
+	if fetus == "ganda" {
+		switch {
+		case bmi < 18.5:
+			return "Kurus", 0, 0, 0, 0
+		case bmi < 25.0:
+			return "Normal", 17.0, 25.0, 0, 0
+		case bmi < 30.0:
+			return "Gemuk", 14.0, 23.0, 0, 0
+		default:
+			return "Obesitas", 11.0, 19.0, 0, 0
+		}
+	}
 	switch {
 	case bmi < 18.5:
 		return "Kurus", 12.5, 18.0, 0.44, 0.58

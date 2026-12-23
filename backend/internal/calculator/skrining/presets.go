@@ -81,28 +81,6 @@ func NewSNAQ() *QuestionnaireCalculator {
 	})
 }
 
-// NewMNASF creates the Mini Nutritional Assessment Short-Form (MNA-SF) for elderly.
-func NewMNASF() *QuestionnaireCalculator {
-	return NewQuestionnaire(QuestionnaireConfig{
-		Slug: "skrining-mna-sf",
-		Name: "MNA-SF",
-		Questions: []QuestionItem{
-			{Key: "food_intake", Label: "Penurunan asupan makan 3 bulan terakhir", Scores: map[string]int{"severe": 0, "moderate": 1, "none": 2}},
-			{Key: "weight_loss", Label: "Penurunan berat badan 3 bulan terakhir", Scores: map[string]int{"gt_3": 0, "unk": 1, "1_3": 2, "none": 3}},
-			{Key: "mobility", Label: "Mobilitas", Scores: map[string]int{"bed_chair": 0, "indoor": 1, "outdoor": 2}},
-			{Key: "stress_acute", Label: "Stres psikologis / penyakit akut 3 bulan terakhir", Scores: map[string]int{"yes": 0, "no": 2}},
-			{Key: "neuropsych", Label: "Masalah neuropsikologis", Scores: map[string]int{"severe": 0, "mild": 1, "none": 2}},
-			{Key: "bmi_or_cc", Label: "IMT (atau lingkar betis bila IMT tidak tersedia)", Scores: map[string]int{"lt_19": 0, "19_21": 1, "21_23": 2, "gte_23": 3}},
-		},
-		Thresholds: []ScoreThreshold{
-			{Min: 0, Max: 7, Label: "Malnutrisi", Status: "danger", Recommendation: "Lakukan asesmen gizi lengkap & intervensi segera."},
-			{Min: 8, Max: 11, Label: "Berisiko malnutrisi", Status: "warning", Recommendation: "Lanjutkan MNA lengkap & pantau berat badan."},
-			{Min: 12, Max: 14, Label: "Status gizi normal", Status: "normal", Recommendation: "Pertahankan asupan & ulangi skrining berkala."},
-		},
-		References: []string{"Kaiser MJ et al. (2009) — Mini Nutritional Assessment Short-Form (MNA-SF)"},
-	})
-}
-
 // NewPNST creates the Pediatric Nutrition Screening Tool (PNST).
 func NewPNST() *QuestionnaireCalculator {
 	return NewQuestionnaire(QuestionnaireConfig{

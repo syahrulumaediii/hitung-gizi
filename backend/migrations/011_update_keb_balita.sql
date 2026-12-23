@@ -27,7 +27,8 @@ SET
       {"label":"Tidak","value":"no"},
       {"label":"Ya","value":"yes"}
     ]},
-    {"name":"disease_factor","label":"Faktor penyakit","type":"number","unit":"opsional","required":false,"min":0.5,"max":2.5,"step":0.05,"placeholder":"mis. fibrosis kistik 1.3–1.5","show_if":[{"method":"eer"},{"method":"rda_ha"}]},
+    {"name":"disease_factor","label":"Faktor penyakit","type":"number","unit":"opsional","required":false,"min":0.5,"max":2.5,"step":0.05,"placeholder":"mis. fibrosis kistik 1.3–1.5","show_if":{"method":"eer"}},
+    {"name":"rda_kcal_per_kg","label":"kkal/kg BB ideal","type":"number","unit":"kosongkan = sesuai usia tinggi opsional","required":false,"min":20,"max":160,"step":1,"show_if":{"method":"rda_ha"}},
 
     {"name":"activity_factor","label":"Faktor aktivitas","type":"segmented","required":false,"default":1.0,"show_if":[{"method":"who_akut"},{"method":"schofield"}],"info":"1,0: tirah baring total | 1,1: tirah baring tetapi bisa bergerak di tempat tidur | 1,2: bisa berjalan (rawat inap) | 1,3: aktivitas normal","options":[
       {"label":"1,0","value":1.0},

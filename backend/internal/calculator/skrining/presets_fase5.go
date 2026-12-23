@@ -6,35 +6,16 @@ import (
 	"hitung-gizi-api/internal/calculator"
 )
 
-// NewSTAMP creates the STAMP pediatric screening tool.
-func NewSTAMP() *QuestionnaireCalculator {
-	return NewQuestionnaire(QuestionnaireConfig{
-		Slug: "skrining-stamp",
-		Name: "STAMP",
-		Questions: []QuestionItem{
-			{Key: "diagnosis", Label: "Implikasi gizi dari diagnosis klinis", Scores: map[string]int{"none": 0, "possible": 2, "definite": 3}},
-			{Key: "intake", Label: "Asupan makan anak", Scores: map[string]int{"normal": 0, "decreased": 2, "none": 3}},
-			{Key: "anthropometry", Label: "Status berat & tinggi badan", Scores: map[string]int{"normal": 0, "discrepancy_1": 1, "discrepancy_3": 3}},
-		},
-		Thresholds: []ScoreThreshold{
-			{Min: 0, Max: 1, Label: "Risiko rendah", Status: "normal", Recommendation: "Lanjutkan perawatan rutin & ulangi mingguan."},
-			{Min: 2, Max: 3, Label: "Risiko sedang", Status: "warning", Recommendation: "Monitor asupan 3 hari & evaluasi ulang."},
-			{Min: 4, Max: 9, Label: "Risiko tinggi", Status: "danger", Recommendation: "Rujuk ke dietisien untuk rencana asuhan gizi."},
-		},
-		References: []string{"McCarthy H et al. (2012) — Screening Tool for the Assessment of Malnutrition in Paediatrics (STAMP)"},
-	})
-}
-
 // NewPYMS creates the Pediatric Yorkhill Malnutrition Score (PYMS).
 func NewPYMS() *QuestionnaireCalculator {
 	return NewQuestionnaire(QuestionnaireConfig{
 		Slug: "skrining-pyms",
 		Name: "PYMS",
 		Questions: []QuestionItem{
-			{Key: "bmi", Label: "IMT di bawah cut-off (<persentil ke-2)", Scores: map[string]int{"no": 0, "yes": 2}},
-			{Key: "weight_loss", Label: "Penurunan berat badan akhir-akhir ini", Scores: map[string]int{"no": 0, "yes": 1}},
-			{Key: "intake", Label: "Asupan makan berkurang ≥1 minggu", Scores: map[string]int{"no": 0, "yes": 1}},
-			{Key: "acute_effect", Label: "Kondisi saat ini akan menurunkan status gizi", Scores: map[string]int{"no": 0, "yes": 2}},
+			{Key: "bmi", Label: "IMT di bawah batas pada tabel PYMS sesuai umur?", Scores: map[string]int{"no": 0, "yes": 2}},
+			{Key: "weight_loss", Label: "Berat badan turun baru-baru ini?", Scores: map[string]int{"no": 0, "yes": 1}},
+			{Key: "intake", Label: "Asupan berkurang setidaknya 1 minggu terakhir?", Scores: map[string]int{"no": 0, "yes": 1, "reduced": 1, "none": 2}},
+			{Key: "acute_effect", Label: "Asupan/gizi akan terpengaruh kondisi atau perawatan 1 minggu ke depan?", Scores: map[string]int{"no": 0, "mild": 1, "yes": 2, "none": 2}},
 		},
 		Thresholds: []ScoreThreshold{
 			{Min: 0, Max: 0, Label: "Risiko rendah", Status: "normal", Recommendation: "Skrining ulang tiap minggu."},

@@ -63,6 +63,12 @@ func (c *StatusGiziAnakRemaja) Calculate(inputs map[string]any) (calculator.Calc
 	meas, _ := time.Parse("2006-01-02", measStr)
 	weight, _ := calculator.GetFloat(inputs, "weight_kg")
 	height, _ := calculator.GetFloat(inputs, "height_cm")
+	reference := calculator.GetOptionalString(inputs, "reference", "who")
+
+	var warnings []string
+	if reference == "cdc" || reference == "who_cdc" {
+		warnings = append(warnings, "Tabel referensi LMS CDC 2000 belum di-embed; hasil di bawah menggunakan standar resmi WHO 2007 (Permenkes RI No. 2/2020).")
+	}
 
 	months := calculator.Round((meas.Sub(birth).Hours()/24.0)/30.4375, 1)
 	hM := height / 100.0
@@ -115,6 +121,7 @@ func (c *StatusGiziAnakRemaja) Calculate(inputs map[string]any) (calculator.Calc
 		HeroLabel: fmt.Sprintf("Status Gizi Anak & Remaja (%.1f thn)", months/12.0),
 		HeroSub:   fmt.Sprintf("%s | TB/U: %s", catBFA, catHFA),
 		HeroValue: fmt.Sprintf("%.2f SD", zBFA),
+		Warnings:  warnings,
 		Metrics:   metrics,
 		Steps:     steps,
 		References: []string{
