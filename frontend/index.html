@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hitung Gizi — Kalkulator Gizi &amp; Dietetika Gratis</title>
-  <link rel="stylesheet" href="/styles.css?v=7" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
 </head>
 <body>
   <header class="navbar">
@@ -57,6 +57,18 @@
         <button class="tab" data-category="asupan">Asupan &amp; Bahan</button>
         <button class="tab" data-category="menu">Menu &amp; Meal Plan</button>
         <button class="tab" data-category="__fav__">★ Favorit</button>
+      </div>
+      <div class="filter-select-wrap">
+        <select id="categorySelect" class="filter-select" aria-label="Filter kategori kalkulator">
+          <option value="">Semua Kategori</option>
+          <option value="antropometri">Antropometri</option>
+          <option value="kebutuhan">Kebutuhan Gizi</option>
+          <option value="skrining">Skrining &amp; Asesmen</option>
+          <option value="klinis">Klinis</option>
+          <option value="asupan">Asupan &amp; Bahan</option>
+          <option value="menu">Menu &amp; Meal Plan</option>
+          <option value="__fav__">★ Favorit</option>
+        </select>
       </div>
 
       <div id="catalogGrid" class="calc-grid"></div>
@@ -165,6 +177,24 @@
     </section>
   </main>
 
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-note">
+        Perangkat bantu perhitungan gizi klinis &amp; dietetika gratis untuk praktisi kesehatan, ahli gizi, dan mahasiswa.
+        Hasil perhitungan bersifat referensi klinis dan tidak menggantikan evaluasi medis langsung.
+      </p>
+      <div class="footer-bottom">
+        <span>© 2026 <strong>Hitung Gizi</strong> · Akses Gratis untuk Semua</span>
+        <span class="footer-links">
+          <!-- <a href="#/">Semua Kalkulator</a> -->
+          <span aria-hidden="true">·</span>
+          <a href="#" onclick="window.scrollTo({top:0,behavior:'smooth'});return false;">Kembali ke atas</a>
+        </span>
+      </div>
+    </div>
+  </footer>
+
   <!-- Modal Auth -->
   <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
@@ -194,6 +224,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/app.js?v=7"></script>
+  <script src="/app.js?v=8"></script>
 </body>
 </html>

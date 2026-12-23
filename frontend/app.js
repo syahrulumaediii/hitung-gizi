@@ -828,14 +828,27 @@ function init() {
     renderCatalog();
   });
 
+  function setActiveCategory(cat) {
+    state.activeCategory = cat;
+    el("categoryTabs").querySelectorAll(".tab").forEach((t) => {
+      t.classList.toggle("active", t.dataset.category === cat);
+    });
+    const sel = el("categorySelect");
+    if (sel && sel.value !== cat) sel.value = cat;
+    renderCatalog();
+  }
+
   el("categoryTabs").addEventListener("click", (e) => {
     const btn = e.target.closest(".tab");
     if (!btn) return;
-    el("categoryTabs").querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
-    btn.classList.add("active");
-    state.activeCategory = btn.dataset.category;
-    renderCatalog();
+    setActiveCategory(btn.dataset.category);
   });
+
+  if (el("categorySelect")) {
+    el("categorySelect").addEventListener("change", (e) => {
+      setActiveCategory(e.target.value);
+    });
+  }
 
   el("backToCatalog").addEventListener("click", () => { location.hash = "#/"; });
   el("adminBackBtn").addEventListener("click", () => { location.hash = "#/"; });

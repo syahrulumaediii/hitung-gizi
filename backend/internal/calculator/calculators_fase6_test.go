@@ -40,8 +40,9 @@ func TestFase6Calculators(t *testing.T) {
 	t.Run("asesmen-glim", func(t *testing.T) {
 		c := skrining.NewGLIM()
 		res, err := c.Calculate(map[string]any{
-			"pheno_weight": "severe", "pheno_bmi": "none", "pheno_muscle": "none",
-			"etio_intake": "yes", "etio_inflam": "no",
+			"phenotypic": []any{"weight_loss"},
+			"etiologic":  []any{"low_intake"},
+			"severity":   "stage2",
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -77,13 +78,12 @@ func TestFase6Calculators(t *testing.T) {
 
 	t.Run("porsi-penukar-dbmp", func(t *testing.T) {
 		c := asupan.NewPorsiPenukarDBMP()
-		res, err := c.Calculate(map[string]any{"kh": 4.0, "hewani_sedang": 2.0, "minyak": 2.0})
+		res, err := c.Calculate(map[string]any{"target_kcal": 2000.0})
 		if err != nil {
 			t.Fatal(err)
 		}
-		// 4*175 + 2*75 + 2*50 = 700 + 150 + 100 = 950
-		if res.Metrics[0].Value != 950.0 {
-			t.Fatalf("expected 950 kcal, got %v", res.Metrics[0].Value)
+		if len(res.Metrics) != 7 {
+			t.Fatalf("expected 7 DBMP exchange groups, got %d", len(res.Metrics))
 		}
 	})
 }
