@@ -80,15 +80,27 @@ func (c *KebutuhanBalita) Validate(inputs map[string]any) error {
 	if err := calculator.ValidateRange("height_cm", h, 35, 130); err != nil {
 		return err
 	}
-	sf, err := calculator.GetOptionalFloat(inputs, "disease_factor", 1.0)
-	if err != nil {
-		return err
+
+	method := calculator.GetOptionalString(inputs, "method", "eer")
+	switch method {
+	case "eer", "rda_ha", "who_akut", "schofield", "obesitas_tee", "kronis_cm", "gizi_buruk", "prematur", "kalorimetri", "per_kg", "akg":
+	default:
+		return fmt.Errorf("metode %q tidak dikenal", method)
 	}
-	return calculator.ValidateRange("disease_factor", sf, 0.5, 2.5)
+
+	if method == "kalorimetri" {
+		ree, err := calculator.GetFloat(inputs, "ree_kcal")
+		if err != nil {
+			return fmt.Errorf("REE hasil kalorimetri wajib diisi")
+		}
+		if err := calculator.ValidateRange("ree_kcal", ree, 100, 4000); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResult, error) {
-	// Legacy age_group shortcut (keeps backward compatibility)
 	if _, hasBirth := inputs["birth_date"]; !hasBirth {
 		if g := calculator.GetOptionalString(inputs, "age_group", ""); g != "" {
 			return c.calculateLegacyAKG(g, inputs)
@@ -104,7 +116,15 @@ func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResul
 	heightCm, _ := calculator.GetFloat(inputs, "height_cm")
 	method := calculator.GetOptionalString(inputs, "method", "eer")
 	useFTT := calculator.GetOptionalString(inputs, "gagal_tumbuh", "no") == "yes"
-	sf, _ := calculator.GetOptionalFloat(inputs, "disease_factor", 1.0)
+	df, _ := calculator.GetOptionalFloat(inputs, "disease_factor", 1.0)
+	if df <= 0 {
+		df = 1.0
+	}
+	af, _ := calculator.GetOptionalFloat(inputs, "activity_factor", 1.2)
+	if af <= 0 {
+		af = 1.2
+	}
+	sf, _ := calculator.GetOptionalFloat(inputs, "stress_factor", 1.0)
 	if sf <= 0 {
 		sf = 1.0
 	}
@@ -116,6 +136,7 @@ func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResul
 	ageDays := math.Round(meas.Sub(birth).Hours() / 24.0)
 	ageMo := ageDays / 30.4375
 	ageYr := ageMo / 12.0
+	hM := heightCm / 100.0
 
 	usedW := actualW
 	usedAgeMo := ageMo
@@ -124,8 +145,8 @@ func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResul
 		fmt.Sprintf("Usia: %.1f bulan (%.2f tahun) | BB aktual: %.1f kg | PB/TB: %.1f cm", ageMo, ageYr, actualW, heightCm),
 	}
 
-	// Optional FTT (gagal tumbuh) or RDA Usia Tinggi: lookup Height-Age & BBI from WHO 2006 LMS
-	if useFTT || method == "rda_ha" {
+	// Optional FTT (gagal tumbuh) or RDA Usia Tinggi: WHO 2006 Height-Age & BBI
+	if ((method == "eer" || method == "per_kg") && useFTT) || method == "rda_ha" {
 		if haDays, _, err := data.FindXForMedian("lhfa_0_5", gender, heightCm); err == nil {
 			if wLMS, err := data.LookupLMS("wfa_0_5", gender, haDays); err == nil {
 				bbi := calculator.Round(wLMS.M, 1)
@@ -133,20 +154,40 @@ func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResul
 				usedW = bbi
 				usedAgeMo = haMo
 				usedLabel = fmt.Sprintf("BBI %.1f kg (usia tinggi %.1f bln)", bbi, haMo)
-				steps = append(steps, fmt.Sprintf("Gagal tumbuh / usia tinggi: TB %.1f cm → Usia tinggi %.1f bln, BBI WHO = %.1f kg", heightCm, haMo, bbi))
+				steps = append(steps, fmt.Sprintf("Usia tinggi WHO: TB %.1f cm → %.1f bln, BBI = %.1f kg", heightCm, haMo, bbi))
 			}
 		}
 	}
 
 	var (
-		baseEnergy float64
-		methodName string
-		refText    string
+		totalEnergy float64
+		methodName  string
+		refText     string
 	)
 
 	switch method {
+	case "rda_ha":
+		akg := lookupAKGBalitaByMonth(usedAgeMo)
+		methodName = "RDA usia tinggi"
+		base := akg.energy * (usedW / akg.refKg)
+		totalEnergy = calculator.Round(base*df, 0)
+		steps = append(steps, fmt.Sprintf("RDA usia tinggi: %.0f kkal × (%.1f / %.0f kg) × DF(%.2f) = %.0f kkal", akg.energy, usedW, akg.refKg, df, totalEnergy))
+		refText = "AKG 2019 (Permenkes RI No. 28/2019) & WHO 2006 Height-Age"
+
+	case "who_akut":
+		methodName = "WHO (sakit akut)"
+		var bmr float64
+		if gender == "male" {
+			bmr = (60.9 * usedW) - 54
+		} else {
+			bmr = (61.0 * usedW) - 51
+		}
+		totalEnergy = calculator.Round(bmr*af*sf, 0)
+		steps = append(steps, fmt.Sprintf("WHO BMR = %.0f kkal × AF(%.2f) × SF(%.2f) = %.0f kkal", bmr, af, sf, totalEnergy))
+		refText = "WHO/FAO/UNU (1985) — BMR Balita (Sakit Akut)"
+
 	case "schofield":
-		methodName = "Schofield (BMR × 1.3)"
+		methodName = "Schofield (sakit akut)"
 		var bmr float64
 		if ageYr < 3 {
 			if gender == "male" {
@@ -161,64 +202,157 @@ func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResul
 				bmr = (20.315 * usedW) + 485.9
 			}
 		}
-		baseEnergy = bmr * 1.3
-		steps = append(steps, fmt.Sprintf("Schofield BMR = %.0f kkal × AF(1.3) = %.0f kkal", bmr, baseEnergy))
-		refText = "Schofield WN (1985) — Basal Metabolic Rate Equations"
+		totalEnergy = calculator.Round(bmr*af*sf, 0)
+		steps = append(steps, fmt.Sprintf("Schofield BMR = %.0f kkal × AF(%.2f) × SF(%.2f) = %.0f kkal", bmr, af, sf, totalEnergy))
+		refText = "Schofield WN (1985) — Pediatric BMR Equations"
 
-	case "akg", "rda_ha":
-		akg := lookupAKGBalitaByMonth(usedAgeMo)
-		if method == "rda_ha" {
-			methodName = "RDA Usia Tinggi (AKG 2019)"
-			baseEnergy = akg.energy * (usedW / akg.refKg)
-			steps = append(steps, fmt.Sprintf("RDA usia tinggi: %.0f kkal × (%.1f / %.0f kg) = %.0f kkal", akg.energy, usedW, akg.refKg, baseEnergy))
+	case "obesitas_tee":
+		methodName = "Anak obesitas (TEE)"
+		paLevel := calculator.GetOptionalString(inputs, "pa_level", "sedentary")
+		deficit, _ := calculator.GetOptionalFloat(inputs, "energy_deficit", 0)
+		pa := 1.0
+		if gender == "male" {
+			switch paLevel {
+			case "low":
+				pa = 1.12
+			case "active":
+				pa = 1.24
+			case "very_active":
+				pa = 1.45
+			}
+			totalEnergy = calculator.Round(114-(50.9*ageYr)+pa*(19.5*actualW+1161.4*hM), 0)
 		} else {
-			methodName = "AKG 2019 (Permenkes No. 28/2019)"
-			baseEnergy = akg.energy
-			steps = append(steps, fmt.Sprintf("Acuan AKG 2019 (%s) = %.0f kkal", akg.label, baseEnergy))
+			switch paLevel {
+			case "low":
+				pa = 1.18
+			case "active":
+				pa = 1.35
+			case "very_active":
+				pa = 1.60
+			}
+			totalEnergy = calculator.Round(389-(41.2*ageYr)+pa*(15.0*actualW+701.6*hM), 0)
 		}
-		refText = "AKG 2019 (Permenkes RI No. 28 Tahun 2019)"
+		steps = append(steps, fmt.Sprintf("IOM TEE Obesitas (PA=%.2f) = %.0f kkal", pa, totalEnergy))
+		if deficit > 0 {
+			totalEnergy = calculator.Round(totalEnergy-deficit, 0)
+			steps = append(steps, fmt.Sprintf("Defisit energi −%.0f kkal → %.0f kkal", deficit, totalEnergy))
+		}
+		refText = "IOM DRI (2005) — TEE for Overweight/Obese Children (≥3 tahun)"
+
+	case "kronis_cm":
+		methodName = "Kondisi kronis (kkal/cm)"
+		kcm, _ := calculator.GetOptionalFloat(inputs, "kcal_per_cm", 12)
+		if kcm <= 0 {
+			kcm = 12
+		}
+		totalEnergy = calculator.Round(kcm*heightCm, 0)
+		steps = append(steps, fmt.Sprintf("Energi = %.1f kkal/cm × %.1f cm = %.0f kkal", kcm, heightCm, totalEnergy))
+		refText = "Krick / Culley — Estimasi Energi Kondisi Kronis (kkal/cm TB)"
 
 	case "gizi_buruk":
-		methodName = "Gizi Buruk (WHO/Kemenkes Transisi 100–150 kkal/kg)"
-		baseEnergy = 125.0 * actualW
-		steps = append(steps, fmt.Sprintf("Estimasi fase transisi/rehabilitasi: 125 kkal/kg × %.1f kg = %.0f kkal (stabilisasi: %.0f–%.0f; rehab: %.0f–%.0f kkal)",
-			actualW, baseEnergy, 80*actualW, 100*actualW, 150*actualW, 220*actualW))
+		phase := calculator.GetOptionalString(inputs, "gb_phase", "stabilisasi")
+		gbCustom, _ := calculator.GetOptionalFloat(inputs, "gb_kcal_per_kg", 0)
+		var kcalKg float64
+		var pName string
+		switch phase {
+		case "stabilisasi":
+			kcalKg, pName = 90, "Stabilisasi (80–100 kkal/kg)"
+		case "rehabilitasi":
+			kcalKg, pName = 175, "Rehabilitasi (150–220 kkal/kg)"
+		default:
+			kcalKg, pName = 115, "Transisi (100–130 kkal/kg)"
+		}
+		if gbCustom > 0 {
+			kcalKg = gbCustom
+		}
+		methodName = "Gizi buruk — " + pName
+		totalEnergy = calculator.Round(kcalKg*actualW, 0)
+		steps = append(steps, fmt.Sprintf("Fase %s: %.0f kkal/kg × %.1f kg = %.0f kkal", pName, kcalKg, actualW, totalEnergy))
 		refText = "Kemenkes RI / WHO — Tata Laksana Gizi Buruk Balita"
 
 	case "prematur":
-		methodName = "Bayi Prematur / BBLR (120 kkal/kg)"
-		baseEnergy = 120.0 * actualW
-		steps = append(steps, fmt.Sprintf("Estimasi prematur/BBLR: 120 kkal/kg × %.1f kg = %.0f kkal (rentang 110–130 kkal/kg)", actualW, baseEnergy))
-		refText = "ESPEN / IDAI — Rekomendasi Nutrisi Bayi Prematur & BBLR"
-
-	default: // EER (IOM DRI / PERSAGI & ASDI)
-		methodName = "EER (PERSAGI & ASDI 2025 / IOM DRI)"
-		hM := heightCm / 100.0
-		switch {
-		case usedAgeMo < 4:
-			baseEnergy = (89*usedW - 100) + 175
-		case usedAgeMo < 7:
-			baseEnergy = (89*usedW - 100) + 56
-		case usedAgeMo < 13:
-			baseEnergy = (89*usedW - 100) + 22
-		case usedAgeMo < 36:
-			baseEnergy = (89*usedW - 100) + 20
-		default:
-			pa := 1.13 // low active toddler default
-			if gender == "male" {
-				baseEnergy = 88.5 - (61.9 * ageYr) + pa*(26.7*usedW+903*hM) + 20
-			} else {
-				pa = 1.16
-				baseEnergy = 135.3 - (30.8 * ageYr) + pa*(10.0*usedW+934*hM) + 20
+		route := calculator.GetOptionalString(inputs, "prematur_route", "enteral")
+		kkg, _ := calculator.GetOptionalFloat(inputs, "prematur_kcal_per_kg", 0)
+		routeLabel := "Enteral"
+		if route == "parenteral" {
+			routeLabel = "Parenteral"
+			if kkg <= 0 {
+				kkg = 95
+			}
+		} else {
+			if kkg <= 0 {
+				kkg = 120
 			}
 		}
-		steps = append(steps, fmt.Sprintf("EER dasar (%s) = %.0f kkal", usedLabel, baseEnergy))
+		methodName = "Bayi prematur (" + routeLabel + ")"
+		totalEnergy = calculator.Round(kkg*actualW, 0)
+		steps = append(steps, fmt.Sprintf("Bayi prematur (%s): %.0f kkal/kg × %.1f kg = %.0f kkal", routeLabel, kkg, actualW, totalEnergy))
+		refText = "ESPGHAN / IDAI — Kebutuhan Nutrisi Bayi Prematur (Enteral 110–135 kkal/kg, Parenteral 90–100 kkal/kg)"
+
+	case "kalorimetri":
+		methodName = "Kalorimetri indirek"
+		ree, _ := calculator.GetFloat(inputs, "ree_kcal")
+		icAF, _ := calculator.GetOptionalFloat(inputs, "ic_af", 1.0)
+		if icAF <= 0 {
+			icAF = 1.0
+		}
+		totalEnergy = calculator.Round(ree*icAF*sf, 0)
+		steps = append(steps, fmt.Sprintf("Energi = REE(%.0f kkal) × AF(%.2f) × SF(%.2f) = %.0f kkal", ree, icAF, sf, totalEnergy))
+		refText = "Indirect Calorimetry (REE × Faktor Aktivitas × Faktor Stres)"
+
+	case "per_kg":
+		methodName = "kkal/kg berat badan"
+		kkg, _ := calculator.GetOptionalFloat(inputs, "kcal_per_kg", 100)
+		if kkg <= 0 {
+			kkg = 100
+		}
+		pAF, _ := calculator.GetOptionalFloat(inputs, "per_kg_af", 1.0)
+		if pAF <= 0 {
+			pAF = 1.0
+		}
+		pSF, _ := calculator.GetOptionalFloat(inputs, "per_kg_sf", 1.0)
+		if pSF <= 0 {
+			pSF = 1.0
+		}
+		totalEnergy = calculator.Round(kkg*actualW*pAF*pSF, 0)
+		steps = append(steps, fmt.Sprintf("Energi = %.0f kkal/kg × %.1f kg × AF(%.2f) × SF(%.2f) = %.0f kkal", kkg, actualW, pAF, pSF, totalEnergy))
+		refText = "Estimasi Praktis kkal/kg BB"
+
+	case "akg":
+		akg := lookupAKGBalitaByMonth(usedAgeMo)
+		methodName = "AKG 2019 (Permenkes No. 28/2019)"
+		totalEnergy = calculator.Round(akg.energy*df, 0)
+		steps = append(steps, fmt.Sprintf("AKG 2019 (%s) = %.0f kkal", akg.label, totalEnergy))
+		refText = "AKG 2019 (Permenkes RI No. 28/2019)"
+
+	default: // EER (PERSAGI & ASDI 2025)
+		methodName = "EER (PERSAGI & ASDI 2025)"
+		var base float64
+		switch {
+		case usedAgeMo < 4:
+			base = (89*usedW - 100) + 175
+		case usedAgeMo < 7:
+			base = (89*usedW - 100) + 56
+		case usedAgeMo < 13:
+			base = (89*usedW - 100) + 22
+		case usedAgeMo < 36:
+			base = (89*usedW - 100) + 20
+		default:
+			pa := 1.13
+			if gender == "male" {
+				base = 88.5 - (61.9 * ageYr) + pa*(26.7*usedW+903*hM) + 20
+			} else {
+				pa = 1.16
+				base = 135.3 - (30.8 * ageYr) + pa*(10.0*usedW+934*hM) + 20
+			}
+		}
+		totalEnergy = calculator.Round(base*df, 0)
+		steps = append(steps, fmt.Sprintf("EER dasar (%s) = %.0f kkal × DF(%.2f) = %.0f kkal", usedLabel, base, df, totalEnergy))
 		refText = "PERSAGI & ASDI (2025) / IOM DRI Estimated Energy Requirement"
 	}
 
-	totalEnergy := calculator.Round(baseEnergy*sf, 0)
-	if sf != 1.0 {
-		steps = append(steps, fmt.Sprintf("Faktor penyakit × %.2f → Total energi = %.0f kkal", sf, totalEnergy))
+	if totalEnergy < 100 {
+		return calculator.CalcResult{}, fmt.Errorf("hasil energi terlalu rendah (%.0f kkal), periksa kembali input", totalEnergy)
 	}
 
 	// Protein
@@ -236,7 +370,7 @@ func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResul
 			gkg = 1.5
 		}
 		proG = calculator.Round(gkg*usedW, 1)
-	default: // auto
+	default:
 		switch {
 		case method == "prematur":
 			proG = calculator.Round(3.5*actualW, 1)
@@ -252,7 +386,6 @@ func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResul
 	}
 	proPct := calculator.Round((proG*4.0*100.0)/totalEnergy, 1)
 
-	// Fat
 	fatPct := fatPctOpt
 	if fatPct <= 0 {
 		if usedAgeMo < 12 {
@@ -264,7 +397,6 @@ func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResul
 		}
 	}
 	fatG := calculator.Round((totalEnergy*(fatPct/100.0))/9.0, 1)
-
 	carbKcal := math.Max(0, totalEnergy-(proG*4.0)-(fatG*9.0))
 	carbG := calculator.Round(carbKcal/4.0, 1)
 	carbPct := calculator.Round((carbG*4.0*100.0)/totalEnergy, 1)
@@ -297,17 +429,14 @@ func (c *KebutuhanBalita) Calculate(inputs map[string]any) (calculator.CalcResul
 	}
 
 	return calculator.CalcResult{
-		Slug: c.Slug(),
-		Summary: calculator.Summary{
-			Headline: fmt.Sprintf("Kebutuhan Balita: %.0f kkal/hari", totalEnergy),
-			Status:   "info",
-		},
+		Slug:       c.Slug(),
+		Summary:    calculator.Summary{Headline: fmt.Sprintf("Kebutuhan Balita: %.0f kkal/hari", totalEnergy), Status: "info"},
 		HeroLabel:  "Kebutuhan energi balita",
 		HeroSub:    fmt.Sprintf("%s · %s", methodName, usedLabel),
 		HeroValue:  fmt.Sprintf("%.0f kkal", totalEnergy),
 		Metrics:    metrics,
 		Steps:      steps,
-		References: []string{refText, "WHO Child Growth Standards 2006 (Height-Age & BBI)"},
+		References: []string{refText, "WHO Child Growth Standards 2006"},
 		CopyText:   copyText,
 	}, nil
 }

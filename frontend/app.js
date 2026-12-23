@@ -381,17 +381,18 @@ function renderDynamicForm(fields) {
       (f.unit ? `<span class="label-unit">${escapeHtml(f.unit)}</span>` : "");
     wrap.appendChild(label);
 
-    if (f.type === "segmented") {
+    if (f.type === "segmented" || f.type === "radio_cards") {
       const seg = document.createElement("div");
-      seg.className = "segmented";
+      seg.className = f.type === "radio_cards" ? "radio-cards" : "segmented";
       (f.options || []).forEach((opt) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "seg-btn" + (String(opt.value) === String(defaultVal) ? " active" : "");
+        const cls = f.type === "radio_cards" ? "radio-card-btn" : "seg-btn";
+        b.className = cls + (String(opt.value) === String(defaultVal) ? " active" : "");
         b.textContent = opt.label;
         b.addEventListener("click", () => {
           state.formValues[f.name] = opt.value;
-          seg.querySelectorAll(".seg-btn").forEach((x) => x.classList.remove("active"));
+          seg.querySelectorAll(`.${cls}`).forEach((x) => x.classList.remove("active"));
           b.classList.add("active");
           updateFieldVisibility(fields);
         });
