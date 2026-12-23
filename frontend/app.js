@@ -243,6 +243,7 @@ const SLUG_ICONS = {
   "kalkulator-parenteral": "💉",
   "persen-asupan": "📊",
   "porsi-penukar-dbmp": "🥗",
+  "nilai-gizi-bahan": "🍎",
   "meal-plan-otomatis": "🍽️",
   "resep-enteral-blender": "🥤",
 };
@@ -421,6 +422,40 @@ function renderDynamicForm(fields) {
       inp.value = defaultVal;
       inp.required = Boolean(f.required);
       inp.addEventListener("input", () => { state.formValues[f.name] = inp.value; });
+      wrap.appendChild(inp);
+    } else if (f.type === "text") {
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.value = defaultVal;
+      inp.required = Boolean(f.required);
+      inp.placeholder = f.placeholder || "";
+      inp.autocomplete = "off";
+      if (f.name === "food_query") {
+        const listId = "tkpi-datalist";
+        inp.setAttribute("list", listId);
+        const dl = document.createElement("datalist");
+        dl.id = listId;
+        wrap.appendChild(dl);
+        let timer;
+        inp.addEventListener("input", () => {
+          state.formValues[f.name] = inp.value;
+          clearTimeout(timer);
+          timer = setTimeout(async () => {
+            try {
+              const res = await apiFetch(`/foods?q=${encodeURIComponent(inp.value.trim())}`);
+              dl.innerHTML = "";
+              (res.items || []).forEach((it) => {
+                const opt = document.createElement("option");
+                opt.value = it.kode;
+                opt.label = `${it.nama_bahan} (${it.energi ?? 0} kkal/100g)`;
+                dl.appendChild(opt);
+              });
+            } catch { /* ignore autocomplete errors */ }
+          }, 200);
+        });
+      } else {
+        inp.addEventListener("input", () => { state.formValues[f.name] = inp.value; });
+      }
       wrap.appendChild(inp);
     } else {
       const inp = document.createElement("input");
