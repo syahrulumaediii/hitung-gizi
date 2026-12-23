@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hitung Gizi — Kalkulator Gizi &amp; Dietetika Gratis</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#/" class="brand" id="brandLink">
+        <span class="brand-primary">Hitung</span><span class="brand-accent">Gizi</span>
+      </a>
+      <div class="nav-actions">
+        <button class="btn-icon" id="themeToggle" title="Ubah mode terang/gelap" aria-label="Toggle dark mode">🌙</button>
+        <div id="authArea" class="auth-area">
+          <button class="btn btn-outline btn-sm" id="openLoginBtn">Masuk</button>
+          <button class="btn btn-primary btn-sm" id="openRegisterBtn">Daftar</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Katalog View -->
+    <section id="catalogView">
+      <div class="hero-banner">
+        <div class="hero-art" aria-hidden="true">🧮</div>
+        <div class="hero-divider" aria-hidden="true"></div>
+        <div class="hero-copy">
+          <h1>
+            <span class="brand-primary">Hitung Gizi</span>
+            <span class="brand-accent">Calculator</span>
+          </h1>
+          <div class="hero-sub-accent">Smart Tools for Nutrition and Dietetics Calculation</div>
+          <p>100% gratis untuk praktisi, dietisien, dan mahasiswa gizi. Cukup masuk untuk mulai menghitung.</p>
+        </div>
+      </div>
+
+      <div class="search-wrap-full">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input type="search" id="searchInput" placeholder="Cari kalkulator... (IMT, eGFR, MNA)" autocomplete="off" />
+      </div>
+
+      <div id="recentSection" class="catalog-section hidden">
+        <h2 class="catalog-section-title">TERAKHIR DIPAKAI</h2>
+        <div id="recentList" class="calc-grid"></div>
+      </div>
+
+      <div class="filter-bar" id="categoryTabs">
+        <button class="tab active" data-category="">Semua</button>
+        <button class="tab" data-category="antropometri">Antropometri</button>
+        <button class="tab" data-category="kebutuhan">Kebutuhan Gizi</button>
+        <button class="tab" data-category="skrining">Skrining &amp; Asesmen</button>
+        <button class="tab" data-category="klinis">Klinis</button>
+        <button class="tab" data-category="asupan">Asupan &amp; Bahan</button>
+        <button class="tab" data-category="menu">Menu &amp; Meal Plan</button>
+        <button class="tab" data-category="__fav__">★ Favorit</button>
+      </div>
+
+      <div id="catalogGrid" class="calc-grid"></div>
+      <div id="catalogEmpty" class="empty-state hidden">
+        <p>Tidak ada kalkulator yang cocok.</p>
+      </div>
+    </section>
+
+    <!-- Detail Kalkulator View -->
+    <section id="detailView" class="detail-container hidden">
+      <button class="back-link" id="backToCatalog">‹ Semua kalkulator</button>
+
+      <div class="calc-header">
+        <div class="calc-header-left">
+          <span class="card-icon icon-purple detail-icon" id="detailIcon">🧮</span>
+          <div>
+            <h2 id="detailTitle"></h2>
+            <p class="muted" id="detailDesc"></p>
+          </div>
+        </div>
+        <button class="btn-fav-sq" id="detailFavBtn" title="Simpan ke Favorit" aria-label="Favorit">☆</button>
+      </div>
+
+      <div id="guestNotice" class="notice-banner hidden">
+        <span>Anda belum masuk. Form &amp; rumus tetap bisa dilihat, silakan masuk untuk menekan <strong>Hitung</strong>.</span>
+        <button class="btn btn-primary btn-sm" id="noticeLoginBtn">Masuk sekarang</button>
+      </div>
+
+      <div class="card">
+        <form id="dynamicForm" novalidate></form>
+        <div id="formError" class="error-box hidden"></div>
+      </div>
+
+      <div class="form-actions-bar">
+        <button type="submit" form="dynamicForm" class="btn btn-primary btn-hitung" id="submitCalcBtn">Hitung</button>
+        <button type="button" class="btn btn-outline" id="resetCalcBtn">Kosongkan</button>
+      </div>
+
+      <div id="resultCard" class="card result-card hidden">
+        <div class="result-headline" id="resultHeadline"></div>
+        <div class="metrics-grid" id="metricsGrid"></div>
+        <div class="result-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="copyResultBtn">Salin Hasil</button>
+        </div>
+        <details class="accordion" id="stepsAccordion">
+          <summary>Langkah Perhitungan</summary>
+          <ol id="stepsList" class="steps-list"></ol>
+        </details>
+      </div>
+
+      <div class="card ref-card">
+        <details class="accordion">
+          <summary class="ref-summary">Rumus &amp; sumber</summary>
+          <ul id="referencesList" class="ref-list"></ul>
+        </details>
+      </div>
+    </section>
+
+    <!-- Admin Panel View (khusus role admin) -->
+    <section id="adminView" class="hidden">
+      <button class="back-link" id="adminBackBtn">← Kembali ke Katalog</button>
+      <div class="calc-header">
+        <div>
+          <span class="cat-badge">Admin</span>
+          <h2>Panel Admin</h2>
+          <p class="muted">Kelola status kalkulator serta role &amp; akses pengguna.</p>
+        </div>
+      </div>
+
+      <div class="filter-bar" id="adminTabs">
+        <button class="tab active" data-tab="calculators">Kalkulator</button>
+        <button class="tab" data-tab="users">Pengguna &amp; Role</button>
+      </div>
+
+      <div id="adminError" class="error-box hidden"></div>
+
+      <div id="adminCalcsPane" class="card table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Nama</th>
+              <th>Slug</th>
+              <th>Kategori</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="adminCalcsBody"></tbody>
+        </table>
+      </div>
+
+      <div id="adminUsersPane" class="card table-wrap hidden">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Nama</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="adminUsersBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Auth -->
+  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button class="modal-close" id="closeAuthModal" aria-label="Tutup">×</button>
+      <h3 id="authModalTitle">Masuk</h3>
+      <form id="authForm">
+        <div class="field hidden" id="fullNameGroup">
+          <label for="authFullName">Nama Lengkap</label>
+          <input type="text" id="authFullName" placeholder="Contoh: Budi Santoso, S.Gz" />
+        </div>
+        <div class="field">
+          <label for="authEmail">Email</label>
+          <input type="email" id="authEmail" required placeholder="nama@email.com" />
+        </div>
+        <div class="field">
+          <label for="authPassword">Password</label>
+          <input type="password" id="authPassword" required minlength="6" placeholder="Minimal 6 karakter" />
+        </div>
+        <div id="authError" class="error-box hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="authSubmitBtn">Masuk</button>
+      </form>
+      <p class="auth-switch">
+        <span id="authSwitchText">Belum punya akun?</span>
+        <button type="button" class="link-btn" id="authSwitchBtn">Daftar</button>
+      </p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

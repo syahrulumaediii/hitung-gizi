@@ -1,0 +1,13 @@
+# Environment & secrets
+.env
+backend/.env
+*.pem
+
+# Build & live reload artifacts
+backend/bin/
+backend/tmp/
+backend/build-errors.log
+
+# OS / Editor
+.DS_Store
+Thumbs.db
