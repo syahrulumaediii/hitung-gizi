@@ -6,6 +6,10 @@
 app = 'hitung-gizi'
 primary_region = 'sin'
 
+[env]
+  APP_PORT = '8000'
+  PORT = '8000'
+
 [build]
 [http_service]
   internal_port = 8000
