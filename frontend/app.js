@@ -231,6 +231,8 @@ const SLUG_ICONS = {
   "koreksi-edema-asites": "💧",
   "koreksi-amputasi": "🩹",
   "keb-dewasa": "👤",
+  "keb-balita": "🍼",
+  "keb-anak-remaja": "👧",
   "keb-bumil-busui": "🤰",
   "keb-cairan": "🥛",
   "egfr-kreatinin": "🫘",
@@ -239,6 +241,7 @@ const SLUG_ICONS = {
   "persen-asupan": "📊",
   "porsi-penukar-dbmp": "🥗",
   "meal-plan-otomatis": "🍽️",
+  "resep-enteral-blender": "🥤",
 };
 
 function renderCatalog() {

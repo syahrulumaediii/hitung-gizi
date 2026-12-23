@@ -42,7 +42,7 @@ func main() {
 	userRepo := repository.NewUserRepository(db)
 	calcRepo := repository.NewCalculatorRepository(db)
 
-	// Calculator Registry (Fase 2 + 4 + 5 + 6: 37 calculators)
+	// Calculator Registry (Fase 2 + 4 + 5 + 6 + 7: 40 calculators)
 	calcRegistry := calculator.NewRegistry()
 	calcRegistry.Register(antropometri.NewStatusGiziDewasa())
 	calcRegistry.Register(antropometri.NewPerubahanBB())
@@ -53,6 +53,8 @@ func main() {
 	calcRegistry.Register(antropometri.NewEstimasiBB())
 	calcRegistry.Register(antropometri.NewStatusGiziIbuHamil())
 	calcRegistry.Register(kebutuhan.NewKebutuhanGiziDewasa())
+	calcRegistry.Register(kebutuhan.NewKebutuhanBalita())
+	calcRegistry.Register(kebutuhan.NewKebutuhanAnakRemaja())
 	calcRegistry.Register(kebutuhan.NewKebutuhanCairan())
 	calcRegistry.Register(kebutuhan.NewKebutuhanBumilBusui())
 	calcRegistry.Register(skrining.NewMST())
@@ -81,6 +83,7 @@ func main() {
 	calcRegistry.Register(asupan.NewPersenAsupan())
 	calcRegistry.Register(asupan.NewPorsiPenukarDBMP())
 	calcRegistry.Register(menu.NewMealPlanOtomatis())
+	calcRegistry.Register(menu.NewResepEnteralBlender())
 
 	// Handlers
 	authHandler := handler.NewAuthHandler(userRepo, cfg.JWTSecret, cfg.JWTExpiresHours)
