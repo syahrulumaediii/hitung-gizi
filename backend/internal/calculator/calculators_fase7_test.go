@@ -8,6 +8,20 @@ import (
 )
 
 func TestFase7Calculators(t *testing.T) {
+	t.Run("keb-balita-eer-and-ftt", func(t *testing.T) {
+		c := kebutuhan.NewKebutuhanBalita()
+		res, err := c.Calculate(map[string]any{
+			"gender": "male", "birth_date": "2024-12-23", "measure_date": "2026-12-23",
+			"weight_kg": 12.2, "height_cm": 87.8, "method": "eer", "fluid_mode": "calc",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.HeroValue == "" || len(res.Metrics) < 5 {
+			t.Fatalf("expected rich EER + fluid output, got %+v", res)
+		}
+	})
+
 	t.Run("keb-balita-akg", func(t *testing.T) {
 		c := kebutuhan.NewKebutuhanBalita()
 		res, err := c.Calculate(map[string]any{"age_group": "1_3_thn", "calc_mode": "akg"})
