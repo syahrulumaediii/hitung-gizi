@@ -222,6 +222,9 @@ const CATEGORY_META = [
 ];
 
 const SLUG_ICONS = {
+  "sg-balita": "👶",
+  "sg-anak-remaja": "🧑‍🤝‍🧑",
+  "usia-tinggi-bbi-anak": "📊",
   "sg-dewasa": "👤",
   "sg-ibu-hamil": "🤰",
   "lila-persen-lemak": "📏",
@@ -231,6 +234,8 @@ const SLUG_ICONS = {
   "koreksi-edema-asites": "💧",
   "koreksi-amputasi": "🩹",
   "keb-dewasa": "👤",
+  "keb-balita": "🍼",
+  "keb-anak-remaja": "👧",
   "keb-bumil-busui": "🤰",
   "keb-cairan": "🥛",
   "egfr-kreatinin": "🫘",
@@ -238,7 +243,9 @@ const SLUG_ICONS = {
   "kalkulator-parenteral": "💉",
   "persen-asupan": "📊",
   "porsi-penukar-dbmp": "🥗",
+  "nilai-gizi-bahan": "🍎",
   "meal-plan-otomatis": "🍽️",
+  "resep-enteral-blender": "🥤",
 };
 
 function renderCatalog() {
@@ -374,17 +381,18 @@ function renderDynamicForm(fields) {
       (f.unit ? `<span class="label-unit">${escapeHtml(f.unit)}</span>` : "");
     wrap.appendChild(label);
 
-    if (f.type === "segmented") {
+    if (f.type === "segmented" || f.type === "radio_cards") {
       const seg = document.createElement("div");
-      seg.className = "segmented";
+      seg.className = f.type === "radio_cards" ? "radio-cards" : "segmented";
       (f.options || []).forEach((opt) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "seg-btn" + (String(opt.value) === String(defaultVal) ? " active" : "");
+        const cls = f.type === "radio_cards" ? "radio-card-btn" : "seg-btn";
+        b.className = cls + (String(opt.value) === String(defaultVal) ? " active" : "");
         b.textContent = opt.label;
         b.addEventListener("click", () => {
           state.formValues[f.name] = opt.value;
-          seg.querySelectorAll(".seg-btn").forEach((x) => x.classList.remove("active"));
+          seg.querySelectorAll(`.${cls}`).forEach((x) => x.classList.remove("active"));
           b.classList.add("active");
           updateFieldVisibility(fields);
         });
@@ -415,6 +423,40 @@ function renderDynamicForm(fields) {
       inp.value = defaultVal;
       inp.required = Boolean(f.required);
       inp.addEventListener("input", () => { state.formValues[f.name] = inp.value; });
+      wrap.appendChild(inp);
+    } else if (f.type === "text") {
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.value = defaultVal;
+      inp.required = Boolean(f.required);
+      inp.placeholder = f.placeholder || "";
+      inp.autocomplete = "off";
+      if (f.name === "food_query") {
+        const listId = "tkpi-datalist";
+        inp.setAttribute("list", listId);
+        const dl = document.createElement("datalist");
+        dl.id = listId;
+        wrap.appendChild(dl);
+        let timer;
+        inp.addEventListener("input", () => {
+          state.formValues[f.name] = inp.value;
+          clearTimeout(timer);
+          timer = setTimeout(async () => {
+            try {
+              const res = await apiFetch(`/foods?q=${encodeURIComponent(inp.value.trim())}`);
+              dl.innerHTML = "";
+              (res.items || []).forEach((it) => {
+                const opt = document.createElement("option");
+                opt.value = it.kode;
+                opt.label = `${it.nama_bahan} (${it.energi ?? 0} kkal/100g)`;
+                dl.appendChild(opt);
+              });
+            } catch { /* ignore autocomplete errors */ }
+          }, 200);
+        });
+      } else {
+        inp.addEventListener("input", () => { state.formValues[f.name] = inp.value; });
+      }
       wrap.appendChild(inp);
     } else {
       const inp = document.createElement("input");

@@ -524,6 +524,41 @@ body.dark .icon-purple { background: #33183d; color: #e879f9; }
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
 }
 
+/* Full-width stacked option cards (for screening tools like PNRS) */
+.radio-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--track);
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.radio-card-btn {
+  width: 100%;
+  text-align: left;
+  padding: 11px 16px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.radio-card-btn:hover {
+  border-color: var(--border);
+}
+.radio-card-btn.active {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
 .field-hint {
   margin-top: 5px;
   font-size: 0.78rem;

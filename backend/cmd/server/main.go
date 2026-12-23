@@ -19,6 +19,7 @@ import (
 	"hitung-gizi-api/internal/calculator/menu"
 	"hitung-gizi-api/internal/calculator/skrining"
 	"hitung-gizi-api/internal/config"
+	"hitung-gizi-api/internal/data"
 	"hitung-gizi-api/internal/database"
 	"hitung-gizi-api/internal/handler"
 	"hitung-gizi-api/internal/middleware"
@@ -42,8 +43,11 @@ func main() {
 	userRepo := repository.NewUserRepository(db)
 	calcRepo := repository.NewCalculatorRepository(db)
 
-	// Calculator Registry (Fase 2 + 4 + 5 + 6: 37 calculators)
+	// Calculator Registry (Fase 2 + 4 + 5 + 6 + 7 + 8 + 9: 44/44 calculators!)
 	calcRegistry := calculator.NewRegistry()
+	calcRegistry.Register(antropometri.NewStatusGiziBalita())
+	calcRegistry.Register(antropometri.NewStatusGiziAnakRemaja())
+	calcRegistry.Register(antropometri.NewUsiaTinggiBBIAnak())
 	calcRegistry.Register(antropometri.NewStatusGiziDewasa())
 	calcRegistry.Register(antropometri.NewPerubahanBB())
 	calcRegistry.Register(antropometri.NewEstimasiTB())
@@ -53,6 +57,8 @@ func main() {
 	calcRegistry.Register(antropometri.NewEstimasiBB())
 	calcRegistry.Register(antropometri.NewStatusGiziIbuHamil())
 	calcRegistry.Register(kebutuhan.NewKebutuhanGiziDewasa())
+	calcRegistry.Register(kebutuhan.NewKebutuhanBalita())
+	calcRegistry.Register(kebutuhan.NewKebutuhanAnakRemaja())
 	calcRegistry.Register(kebutuhan.NewKebutuhanCairan())
 	calcRegistry.Register(kebutuhan.NewKebutuhanBumilBusui())
 	calcRegistry.Register(skrining.NewMST())
@@ -80,7 +86,9 @@ func main() {
 	calcRegistry.Register(klinis.NewKalkulatorParenteral())
 	calcRegistry.Register(asupan.NewPersenAsupan())
 	calcRegistry.Register(asupan.NewPorsiPenukarDBMP())
+	calcRegistry.Register(asupan.NewNilaiGiziBahan())
 	calcRegistry.Register(menu.NewMealPlanOtomatis())
+	calcRegistry.Register(menu.NewResepEnteralBlender())
 
 	// Handlers
 	authHandler := handler.NewAuthHandler(userRepo, cfg.JWTSecret, cfg.JWTExpiresHours)
@@ -110,6 +118,15 @@ func main() {
 	auth.Post("/register", authHandler.Register)
 	auth.Post("/login", authHandler.Login)
 	auth.Get("/me", middleware.RequireAuth(cfg.JWTSecret), authHandler.Me)
+
+	// Food search autocomplete (embedded TKPI)
+	api.Get("/foods", func(c *fiber.Ctx) error {
+		items, err := data.SearchTKPI(c.Query("q"), 20)
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		}
+		return c.JSON(fiber.Map{"items": items})
+	})
 
 	// Public catalog & protected calculate
 	calcs := api.Group("/calculators")
