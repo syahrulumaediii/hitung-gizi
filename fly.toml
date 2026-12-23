@@ -1,36 +1,21 @@
-app = "hitung-gizi"
-primary_region = "sin"
+# fly.toml app configuration file generated for hitung-gizi on 2026-12-23T10:52:47Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'hitung-gizi'
+primary_region = 'sin'
 
 [build]
-  dockerfile = "Dockerfile"
-
-[env]
-  APP_ENV = "production"
-  PORT = "8000"
-  DB_HOST = "mysql-1c08b603-syahrulumaediii.k.aivencloud.com"
-  DB_PORT = "23530"
-  DB_USER = "avnadmin"
-  DB_NAME = "hitung_gizi"
-  DB_TLS = "skip-verify"
-  JWT_EXPIRES_HOURS = "24"
-  CORS_ORIGINS = "*"
-
 [http_service]
   internal_port = 8000
   force_https = true
-  auto_stop_machines = "stop"
+  auto_stop_machines = 'stop'
   auto_start_machines = true
   min_machines_running = 0
-  processes = ["app"]
-
-  [[http_service.checks]]
-    grace_period = "10s"
-    interval = "30s"
-    method = "GET"
-    path = "/health"
-    timeout = "5s"
+  processes = ['app']
 
 [[vm]]
-  memory = "256mb"
-  cpu_kind = "shared"
+  memory = '1gb'
+  cpu_kind = 'shared'
   cpus = 1
