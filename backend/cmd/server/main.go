@@ -42,8 +42,11 @@ func main() {
 	userRepo := repository.NewUserRepository(db)
 	calcRepo := repository.NewCalculatorRepository(db)
 
-	// Calculator Registry (Fase 2 + 4 + 5 + 6 + 7: 40 calculators)
+	// Calculator Registry (Fase 2 + 4 + 5 + 6 + 7 + 8: 43/44 calculators)
 	calcRegistry := calculator.NewRegistry()
+	calcRegistry.Register(antropometri.NewStatusGiziBalita())
+	calcRegistry.Register(antropometri.NewStatusGiziAnakRemaja())
+	calcRegistry.Register(antropometri.NewUsiaTinggiBBIAnak())
 	calcRegistry.Register(antropometri.NewStatusGiziDewasa())
 	calcRegistry.Register(antropometri.NewPerubahanBB())
 	calcRegistry.Register(antropometri.NewEstimasiTB())

@@ -222,6 +222,9 @@ const CATEGORY_META = [
 ];
 
 const SLUG_ICONS = {
+  "sg-balita": "👶",
+  "sg-anak-remaja": "🧑‍🤝‍🧑",
+  "usia-tinggi-bbi-anak": "📊",
   "sg-dewasa": "👤",
   "sg-ibu-hamil": "🤰",
   "lila-persen-lemak": "📏",
